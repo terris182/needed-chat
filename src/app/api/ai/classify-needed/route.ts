@@ -33,9 +33,10 @@ export async function POST(request: Request) {
 
     const classification = await withCircuitBreaker(async () => {
       const completion = await getOpenAI().chat.completions.create({
-        model: "gpt-4.1-nano",
+        model: "gpt-6-luna",
         response_format: { type: "json_object" },
-        max_tokens: 500,
+        reasoning_effort: "low",
+        max_completion_tokens: 1500,
         messages: [
           {
             role: "system",

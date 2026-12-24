@@ -56,8 +56,9 @@ export async function GET(request: Request) {
         let reason = "This looks like a fit for what's been on your mind.";
         try {
           const completion = await getOpenAI().chat.completions.create({
-            model: "gpt-4.1-nano",
-            max_tokens: 40,
+            model: "gpt-6-luna",
+            reasoning_effort: "low",
+            max_completion_tokens: 300,
             messages: [
               {
                 role: "system",
