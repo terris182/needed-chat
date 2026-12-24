@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { getOpenAI, withCircuitBreaker } from "@/lib/openai";
+import { applyModeration, moderateMessage } from "@/lib/moderation";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 
@@ -39,18 +41,26 @@ export async function POST(request: Request) {
     moderation_status: "safe",
   }).select("id").single();
 
-  // Async moderation — fire-and-forget
+  // Moderation runs in-process after the response (WHI-3002). The old server-to-server
+  // fetch to /api/ai/moderate-message carried no cookies and got 401, so icebreaker
+  // answers were never moderated.
   if (msg) {
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://needed.chat";
-    fetch(`${appUrl}/api/ai/moderate-message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message_id: msg.id,
-        body: answer.trim(),
-        room_ad_safety_rating: "green",
-      }),
-    }).catch(() => {});
+    const answerText = answer.trim();
+    const userId = user.id;
+    after(async () => {
+      try {
+        await applyModeration({
+          db,
+          userId,
+          messageId: msg.id,
+          body: answerText,
+          rating: "green",
+          moderate: (body) => moderateMessage({ client: getOpenAI(), body, breaker: withCircuitBreaker }),
+        });
+      } catch (error) {
+        console.error("MODERATION_UNAVAILABLE icebreaker", { messageId: msg.id, error: String(error) });
+      }
+    });
   }
 
   // 3. Create membership
